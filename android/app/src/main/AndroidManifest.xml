@@ -33,7 +33,6 @@
 
     <application
         android:label="Notification Hub"
-        android:name=".MainActivity"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
@@ -49,7 +48,8 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode"
             android:windowSoftInputMode="adjustResize">
             
-            <intent-filter android:action="android.intent.action.MAIN">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
@@ -60,7 +60,8 @@
             android:label="Notification Hub Listener"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
-            <intent-filter android:action="android.service.notification.NotificationListenerService">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
@@ -75,19 +76,20 @@
         <receiver
             android:name=".NotificationReceiver"
             android:exported="false">
-            <intent-filter android:action="com.notificationhub.NOTIFICATION_RECEIVED">
+            <intent-filter>
+                <action android:name="com.notificationhub.NOTIFICATION_RECEIVED" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </receiver>
 
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <meta-data
+            android:name="flutterNotificationChannelId"
+            android:value="@string/app_name" />
+
     </application>
-
-    <meta-data
-        android:name="flutterEmbedding"
-        android:value="2" />
-
-    <meta-data
-        android:name="flutterNotificationChannelId"
-        android:value="@string/app_name" />
 
 </manifest>
