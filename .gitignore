@@ -64,7 +64,8 @@ build/
 
 # Project-specific
 android/local.properties
+android/.gradle/
+*.hprof
 ios/Flutter/App.framework
 ios/Flutter/Flutter.podspec
 ios/Flutter/engine/
-io
