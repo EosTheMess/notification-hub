@@ -19,7 +19,12 @@ AppDatabase appDatabase(Ref ref) {
 }
 
 /// Current device ID provider
-@riverpod
+///
+/// Must be keep-alive: the value is generated once and then read back by
+/// several providers (network service, notification repository) that compare
+/// against it. If it were auto-disposed the id would be regenerated on every
+/// read and those comparisons would always fail.
+@Riverpod(keepAlive: true)
 String deviceId(Ref ref) {
   // In a real app, this would be loaded from secure storage
   // For now, generate a consistent ID based on platform

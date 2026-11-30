@@ -7,8 +7,12 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'shared/theme/neon_rush_theme.dart';
 import 'features/live_feed/live_feed_screen.dart';
 import 'features/device_manager/device_manager_screen.dart';
+import 'features/device_manager/pair_device_screen.dart';
+import 'features/device_manager/network_scan_screen.dart';
 import 'features/filter_settings/filter_settings_screen.dart';
 import 'features/archive/archive_screen.dart';
+import 'core/models/notification.dart';
+import 'core/providers/app_providers.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -208,11 +212,90 @@ class _MainShellState extends ConsumerState<MainShell> with TickerProviderStateM
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => _QuickActionsSheet(onActionSelected: (action) {
-        Navigator.pop(context);
-        // Handle quick actions
-      }),
+      builder: (context) => _QuickActionsSheet(
+        onActionSelected: (action) {
+          Navigator.pop(context);
+          _handleQuickAction(action);
+        },
+      ),
     );
+  }
+
+  Future<void> _handleQuickAction(QuickAction action) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    PageRouteBuilder neonRoute(Widget page) {
+      return PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) => page,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.1, 0),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(
+                  parent: animation, curve: Curves.easeOutCubic)),
+              child: child,
+            ),
+          );
+        },
+        transitionDuration: NeonRushTheme.normalAnimation,
+      );
+    }
+
+    switch (action) {
+      case QuickAction.pairDevice:
+        navigator.push(neonRoute(const PairDeviceScreen(initialTab: 0)));
+        break;
+      case QuickAction.manualPair:
+        navigator.push(neonRoute(const PairDeviceScreen(initialTab: 1)));
+        break;
+      case QuickAction.rescan:
+        navigator.push(neonRoute(const NetworkScanScreen()));
+        break;
+      case QuickAction.testNotification:
+        try {
+          final deviceId = ref.read(deviceIdProvider);
+          final testNotif = createNotification(
+            sourceDeviceId: deviceId,
+            appName: 'Notification Hub',
+            title: 'Test Notification',
+            content: 'This is a test notification from your hub.',
+            timestamp: DateTime.now(),
+            tags: ['test'],
+          );
+          await ref
+              .read(notificationRepositoryProvider.notifier)
+              .addNotification(testNotif);
+          if (!mounted) return;
+          messenger.showSnackBar(
+            SnackBar(
+              content:
+                  Text('Test notification sent', style: NeonRushTheme.bodyMedium),
+              backgroundColor: NeonRushTheme.neonGreen,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        } catch (e) {
+          if (!mounted) return;
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text('Failed: $e', style: NeonRushTheme.bodyMedium),
+              backgroundColor: NeonRushTheme.error,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+        break;
+    }
   }
 }
 

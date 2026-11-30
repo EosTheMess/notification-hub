@@ -111,6 +111,13 @@ class NeonRushTheme {
     letterSpacing: 0.3,
   );
 
+  static TextStyle get labelSmall => GoogleFonts.spaceGrotesk(
+    fontSize: 10,
+    fontWeight: FontWeight.w500,
+    color: offWhite,
+    letterSpacing: 0.3,
+  );
+
   static TextStyle get monoLarge => GoogleFonts.jetBrainsMono(
     fontSize: 16,
     fontWeight: FontWeight.w500,

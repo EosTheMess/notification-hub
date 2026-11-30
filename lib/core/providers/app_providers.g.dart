@@ -24,13 +24,18 @@ final appDatabaseProvider = AutoDisposeProvider<AppDatabase>.internal(
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef AppDatabaseRef = AutoDisposeProviderRef<AppDatabase>;
-String _$deviceIdHash() => r'072c3f568dc84f87de45eccb43643e645b0ea154';
+String _$deviceIdHash() => r'6554c9ad2e6b58fa2894fc6966bc73cc7dfa2bca';
 
 /// Current device ID provider
 ///
+/// Must be keep-alive: the value is generated once and then read back by
+/// several providers (network service, notification repository) that compare
+/// against it. If it were auto-disposed the id would be regenerated on every
+/// read and those comparisons would always fail.
+///
 /// Copied from [deviceId].
 @ProviderFor(deviceId)
-final deviceIdProvider = AutoDisposeProvider<String>.internal(
+final deviceIdProvider = Provider<String>.internal(
   deviceId,
   name: r'deviceIdProvider',
   debugGetCreateSourceHash:
@@ -41,7 +46,7 @@ final deviceIdProvider = AutoDisposeProvider<String>.internal(
 
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
-typedef DeviceIdRef = AutoDisposeProviderRef<String>;
+typedef DeviceIdRef = ProviderRef<String>;
 String _$currentDeviceHash() => r'0d70b3306aa7ac46e6d6b524d4c7d26d2916aeba';
 
 /// Current device model provider

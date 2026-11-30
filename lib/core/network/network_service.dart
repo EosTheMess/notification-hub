@@ -15,8 +15,19 @@ import '../models/notification.dart';
 const _uuid = Uuid();
 
 /// Service types for mDNS discovery
-const String _serviceType = '_notification-hub._tcp';
-const int _servicePort = 8765;
+/// mDNS service type for hub discovery.
+///
+/// RFC 6335 limits the service label to 15 characters. `notification-hub` is
+/// 16, so Bonsoir truncates it when broadcasting while discovery would search
+/// for the untruncated name — the two never matched. Keep this at <= 15 chars
+/// and use it for both broadcast and discovery.
+const String hubServiceType = '_notif-hub._tcp';
+
+/// Default hub port.
+const int hubServicePort = 8765;
+
+const String _serviceType = hubServiceType;
+const int _servicePort = hubServicePort;
 
 /// Message types for WebSocket communication
 enum MessageType {
