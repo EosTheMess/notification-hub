@@ -9,6 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flutter/services.dart';
 
 import '../models/notification.dart';
 
@@ -28,6 +29,10 @@ const int hubServicePort = 8765;
 
 const String _serviceType = hubServiceType;
 const int _servicePort = hubServicePort;
+
+/// Method channel for Android foreground service management.
+const MethodChannel _androidNetworkChannel =
+    MethodChannel('com.notificationhub/network_service');
 
 /// Message types for WebSocket communication
 enum MessageType {
@@ -354,6 +359,17 @@ class NetworkService {
 
   /// Start the network service (server + discovery)
   Future<void> start() async {
+    // Start Android foreground service to keep process alive for incoming connections
+    if (Platform.isAndroid) {
+      try {
+        await _androidNetworkChannel.invokeMethod('start', {
+          'port': _servicePort,
+          'host': '0.0.0.0',
+        });
+      } catch (e) {
+        print('Failed to start Android network service: $e');
+      }
+    }
     await _startServer();
     await _startDiscovery();
     _startHeartbeat();
@@ -361,6 +377,13 @@ class NetworkService {
 
   /// Stop the network service
   Future<void> stop() async {
+    if (Platform.isAndroid) {
+      try {
+        await _androidNetworkChannel.invokeMethod('stop');
+      } catch (e) {
+        print('Failed to stop Android network service: $e');
+      }
+    }
     _stopHeartbeat();
     await _stopDiscovery();
     await _stopServer();
