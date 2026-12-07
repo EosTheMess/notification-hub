@@ -38,11 +38,13 @@ target 'Runner' do
   end
 end
 
-target 'NotificationServiceExtension' do
-  use_frameworks!
-  use_modular_headers!
-  # Inherit pods from Runner target
-end
+# NotificationServiceExtension doesn't need pods - it's a separate extension
+# If it needs pods, add them here with explicit Swift version
+# target 'NotificationServiceExtension' do
+#   use_frameworks!
+#   use_modular_headers!
+#   pod 'SomePod', '~> 1.0'
+# end
 
 post_install do |installer|
   installer.pods_project.targets.each do |target|
