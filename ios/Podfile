@@ -38,41 +38,64 @@ target 'Runner' do
   end
 end
 
-# NotificationServiceExtension doesn't need pods - it's a separate extension
-# If it needs pods, add them here with explicit Swift version
-# target 'NotificationServiceExtension' do
-#   use_frameworks!
-#   use_modular_headers!
-#   pod 'SomePod', '~> 1.0'
-# end
-
 post_install do |installer|
+  puts ">>> post_install hook running"
+  
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
     
     # Ensure deployment target is set correctly
     target.build_configurations.each do |config|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0'
-      
-      # Include pod xcconfigs in Flutter xcconfigs
       config.base_configuration_reference = nil
     end
   end
   
   # Fix for Flutter xcconfigs to include pod xcconfigs
-  flutter_xcconfig_path = File.join(__dir__, 'Flutter', 'Release.xcconfig')
-  if File.exist?(flutter_xcconfig_path)
-    content = File.read(flutter_xcconfig_path)
-    unless content.include?('Pods-Runner.release.xcconfig')
-      File.write(flutter_xcconfig_path, content + "\n#include \"../Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig\"\n")
+  # Use absolute paths to avoid any confusion
+  project_dir = File.expand_path(File.dirname(__FILE__))
+  flutter_dir = File.join(project_dir, 'Flutter')
+  
+  release_xcconfig = File.join(flutter_dir, 'Release.xcconfig')
+  debug_xcconfig = File.join(flutter_dir, 'Debug.xcconfig')
+  
+  puts ">>> Checking Release.xcconfig at: #{release_xcconfig}"
+  puts ">>> File exists: #{File.exist?(release_xcconfig)}"
+  
+  if File.exist?(release_xcconfig)
+    content = File.read(release_xcconfig)
+    puts ">>> Current Release.xcconfig content: #{content.inspect}"
+    
+    pod_release_xcconfig = '"../Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"'
+    unless content.include?(pod_release_xcconfig)
+      new_content = content.strip + "\n#include #{pod_release_xcconfig}\n"
+      File.write(release_xcconfig, new_content)
+      puts ">>> Updated Release.xcconfig"
+    else
+      puts ">>> Release.xcconfig already includes pod xcconfig"
     end
+  else
+    puts ">>> ERROR: Release.xcconfig not found!"
   end
   
-  flutter_debug_xcconfig_path = File.join(__dir__, 'Flutter', 'Debug.xcconfig')
-  if File.exist?(flutter_debug_xcconfig_path)
-    content = File.read(flutter_debug_xcconfig_path)
-    unless content.include?('Pods-Runner.debug.xcconfig')
-      File.write(flutter_debug_xcconfig_path, content + "\n#include \"../Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig\"\n")
+  puts ">>> Checking Debug.xcconfig at: #{debug_xcconfig}"
+  puts ">>> File exists: #{File.exist?(debug_xcconfig)}"
+  
+  if File.exist?(debug_xcconfig)
+    content = File.read(debug_xcconfig)
+    puts ">>> Current Debug.xcconfig content: #{content.inspect}"
+    
+    pod_debug_xcconfig = '"../Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"'
+    unless content.include?(pod_debug_xcconfig)
+      new_content = content.strip + "\n#include #{pod_debug_xcconfig}\n"
+      File.write(debug_xcconfig, new_content)
+      puts ">>> Updated Debug.xcconfig"
+    else
+      puts ">>> Debug.xcconfig already includes pod xcconfig"
     end
+  else
+    puts ">>> ERROR: Debug.xcconfig not found!"
   end
+  
+  puts ">>> post_install hook completed"
 end
