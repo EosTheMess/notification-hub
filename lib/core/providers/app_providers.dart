@@ -1,6 +1,7 @@
 // Main application providers using Riverpod
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:riverpod/riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../database/app_database.dart';
 import '../models/notification.dart';
 import '../network/network_service.dart';
+import '../../platform/linux_notification_listener.dart';
 
 part 'app_providers.g.dart';
 
@@ -114,6 +116,10 @@ class NetworkServiceNotifier extends _$NetworkServiceNotifier {
   Future<void> sendAction(String deviceId, String notificationId, String actionId, [String? payload]) async {
     await _service?.sendAction(deviceId, notificationId, actionId, payload);
   }
+
+  Future<void> connectToDevice(String host, int port) async {
+    await _service?.connectToDevice(host, port);
+  }
 }
 
 /// Notification repository provider
@@ -130,6 +136,27 @@ class NotificationRepository extends _$NotificationRepository {
     // Android: NotificationListenerService
     // iOS: NotificationServiceExtension
     // Linux: DBus listener
+    if (Platform.isLinux) {
+      _startLinuxListener();
+    }
+  }
+
+  Future<void> _startLinuxListener() async {
+    try {
+      final listener = LinuxNotificationListener();
+      final deviceId = ref.read(deviceIdProvider);
+      await listener.initialize(deviceId);
+      
+      // Listen for notifications and add them to the repository
+      listener.notifications.listen((notification) {
+        addNotification(notification);
+      });
+      
+      // Keep reference to dispose on provider dispose
+      ref.onDispose(() => listener.dispose());
+    } catch (e) {
+      print('Failed to start Linux notification listener: $e');
+    }
   }
 
   Future<void> addNotification(NotificationModel notification) async {

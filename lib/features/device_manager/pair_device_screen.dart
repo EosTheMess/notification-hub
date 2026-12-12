@@ -503,6 +503,10 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen>
   Future<void> _pairDevice(DeviceModel device) async {
     try {
       await ref.read(deviceManagerProvider.notifier).addDevice(device);
+      // Attempt to connect to the newly paired device
+      if (device.localIp.isNotEmpty && device.port != null) {
+        ref.read(networkServiceNotifierProvider.notifier).connectToDevice(device.localIp, device.port!);
+      }
     } catch (e) {
       if (!mounted) return;
       _scanHandled = false;

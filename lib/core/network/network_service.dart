@@ -344,12 +344,17 @@ class NetworkService {
   final StreamController<NetworkMessage> _messageController = StreamController.broadcast();
   final Map<String, WebSocketChannel> _connections = {};
   final Map<String, Timer> _heartbeatTimers = {};
+  final Map<String, int> _connectionRetries = {};
+  final Set<String> _connectingHosts = {};
 
   BonsoirService? _bonsoirService;
   BonsoirBroadcast? _broadcast;
   BonsoirDiscovery? _discovery;
   HttpServer? _server;
   StreamSubscription? _serverSubscription;
+
+  static const int _maxRetries = 5;
+  static const Duration _retryDelay = Duration(seconds: 10);
 
   NetworkService(this._deviceId, this._localDevice);
 
@@ -454,6 +459,11 @@ class NetworkService {
     await sendTo(targetDeviceId, message);
   }
 
+  /// Manually connect to a device by host and port
+  Future<void> connectToDevice(String host, int port) async {
+    await _connectToHost(host, port);
+  }
+
   // Private methods
 
   Future<void> _startServer() async {
@@ -465,6 +475,12 @@ class NetworkService {
   Future<void> _stopServer() async {
     await _serverSubscription?.cancel();
     await _server?.close(force: true);
+  }
+
+  Future<void> _stopDiscovery() async {
+    await _broadcast?.stop();
+    await _discovery?.stop();
+    _bonsoirService = null;
   }
 
   void _handleConnection(HttpRequest request) async {
@@ -479,6 +495,7 @@ class NetworkService {
 
   void _handleWebSocketChannel(WebSocketChannel channel) {
     String? remoteDeviceId;
+    String? connectionKey;
 
     channel.stream.listen(
       (data) {
@@ -487,6 +504,12 @@ class NetworkService {
           final message = NetworkMessage.fromJson(json);
 
           remoteDeviceId ??= message.sourceDeviceId;
+          // Use deviceId as connection key once we know it
+          connectionKey ??= remoteDeviceId;
+          final key = connectionKey;
+          if (key != null) {
+            _connections[key] = channel;
+          }
           _messageController.add(message);
 
           // Handle pairing requests automatically
@@ -498,7 +521,11 @@ class NetworkService {
         }
       },
       onDone: () {
-        if (remoteDeviceId != null) {
+        if (connectionKey != null) {
+          _connections.remove(connectionKey);
+          _heartbeatTimers[connectionKey]?.cancel();
+          _heartbeatTimers.remove(connectionKey);
+        } else if (remoteDeviceId != null) {
           _connections.remove(remoteDeviceId);
           _heartbeatTimers[remoteDeviceId]?.cancel();
           _heartbeatTimers.remove(remoteDeviceId);
@@ -551,7 +578,11 @@ class NetworkService {
     _discovery = BonsoirDiscovery(type: _serviceType);
     _discovery!.eventStream!.listen((event) {
       if (event.type == BonsoirDiscoveryEventType.discoveryServiceFound) {
-        _connectToService(event.service!);
+        _resolveAndConnect(event.service!);
+      } else if (event.type == BonsoirDiscoveryEventType.discoveryServiceResolved) {
+        _connectToResolvedService(event.service!);
+      } else if (event.type == BonsoirDiscoveryEventType.discoveryServiceResolveFailed) {
+        print('Failed to resolve service: ${event.service?.name}');
       } else if (event.type == BonsoirDiscoveryEventType.discoveryServiceLost) {
         _handleServiceLost(event.service!);
       }
@@ -559,16 +590,21 @@ class NetworkService {
     await _discovery!.ready;
   }
 
-  Future<void> _stopDiscovery() async {
-    await _broadcast?.stop();
-    await _discovery?.stop();
-    _bonsoirService = null;
+  Future<void> _resolveAndConnect(BonsoirService service) async {
+    if (service.attributes['deviceId'] == _deviceId) return; // Skip self
+    
+    try {
+      // Explicitly resolve the service to get host address
+      // Use the serviceResolver from BonsoirDiscovery
+      await _discovery!.serviceResolver.resolveService(service);
+    } catch (e) {
+      print('Failed to resolve service ${service.name}: $e');
+    }
   }
 
-  void _connectToService(BonsoirService service) {
+  void _connectToResolvedService(BonsoirService service) {
     if (service.attributes['deviceId'] == _deviceId) return; // Skip self
 
-    // Get the host address from the resolved service (bonsoir 5.x resolves during discovery)
     final host = (service is ResolvedBonsoirService ? service.host : null) ?? '';
     final port = service.port;
     if (host.isEmpty) return;
@@ -577,35 +613,85 @@ class NetworkService {
   }
 
   Future<void> _connectToHost(String host, int port) async {
+    final key = '$host:$port';
+    
+    // Prevent duplicate connection attempts
+    if (_connectingHosts.contains(key)) return;
+    if (_connections.containsKey(key) || _connections.containsKey(host)) return;
+    
+    _connectingHosts.add(key);
+    final retries = _connectionRetries[key] ?? 0;
+    
+    if (retries >= _maxRetries) {
+      print('Max retries reached for $key, giving up');
+      _connectingHosts.remove(key);
+      return;
+    }
+    
     try {
+      print('Connecting to $key (attempt ${retries + 1}/${_maxRetries})...');
       final channel = IOWebSocketChannel.connect('ws://$host:$port');
-      _connections[host] = channel; // Temporary key, will be updated on first message
-
+      _connections[key] = channel;
+      _connectingHosts.remove(key);
+      _connectionRetries.remove(key);
+      print('Connected to $key');
+      
       channel.stream.listen(
         (data) {
           try {
             final json = jsonDecode(data as String);
             final message = NetworkMessage.fromJson(json);
             final deviceId = message.sourceDeviceId;
-            if (_connections[host] != null && deviceId != host) {
-              _connections[deviceId] = _connections.remove(host)!;
+            if (_connections[key] != null && deviceId != key && deviceId != host) {
+              _connections[deviceId] = _connections.remove(key)!;
             }
             _messageController.add(message);
           } catch (e) {
             print('Error parsing incoming message: $e');
           }
         },
-        onDone: () => _connections.remove(host),
-        onError: (error) => _connections.remove(host),
+        onDone: () {
+          print('Connection to $key closed');
+          _connections.remove(key);
+          _connections.remove(host);
+          _scheduleReconnect(host, port);
+        },
+        onError: (error) {
+          print('Connection error to $key: $error');
+          _connections.remove(key);
+          _connections.remove(host);
+          _scheduleReconnect(host, port);
+        },
       );
     } catch (e) {
-      print('Failed to connect to $host:$port - $e');
+      print('Failed to connect to $key - $e');
+      _connectingHosts.remove(key);
+      _scheduleReconnect(host, port);
+    }
+  }
+  
+  void _scheduleReconnect(String host, int port) {
+    final key = '$host:$port';
+    final retries = (_connectionRetries[key] ?? 0) + 1;
+    _connectionRetries[key] = retries;
+    
+    if (retries < _maxRetries) {
+      print('Scheduling reconnect to $key in ${_retryDelay.inSeconds}s (attempt $retries)');
+      Timer(_retryDelay, () {
+        _connectToHost(host, port);
+      });
+    } else {
+      print('Max retries reached for $key, giving up');
+      _connectionRetries.remove(key);
     }
   }
 
   void _handleServiceLost(BonsoirService service) {
     final host = (service is ResolvedBonsoirService ? service.host : null);
+    final port = service.port;
     if (host != null && host.isNotEmpty) {
+      final key = '$host:$port';
+      _connections.remove(key)?.sink.close();
       _connections.remove(host)?.sink.close();
     }
   }

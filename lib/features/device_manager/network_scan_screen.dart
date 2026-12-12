@@ -220,6 +220,8 @@ class _NetworkScanScreenState extends ConsumerState<NetworkScanScreen> {
     );
     try {
       await ref.read(deviceManagerProvider.notifier).addDevice(device);
+      // Attempt to connect to the newly added device
+      ref.read(networkServiceNotifierProvider.notifier).connectToDevice(discovered.host, discovered.port);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

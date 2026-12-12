@@ -129,6 +129,10 @@ class _DeviceManagerScreenState extends ConsumerState<DeviceManagerScreen> {
 
   void _onSaveDevice(DeviceModel device) {
     ref.read(deviceManagerProvider.notifier).addDevice(device);
+    // Attempt to connect to the newly added device
+    if (device.localIp.isNotEmpty && device.port != null) {
+      ref.read(networkServiceNotifierProvider.notifier).connectToDevice(device.localIp, device.port!);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('${device.name} added successfully', style: NeonRushTheme.bodyMedium),
