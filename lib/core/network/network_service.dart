@@ -470,6 +470,7 @@ class NetworkService {
     _server = await HttpServer.bind(InternetAddress.anyIPv4, _servicePort);
     _serverSubscription = _server!.listen(_handleConnection);
     print('Network server started on port $_servicePort');
+    print('Server listening on: ${_server!.address}:${_server!.port}');
   }
 
   Future<void> _stopServer() async {
@@ -617,7 +618,7 @@ class NetworkService {
     
     // Prevent duplicate connection attempts
     if (_connectingHosts.contains(key)) return;
-    if (_connections.containsKey(key) || _connections.containsKey(host)) return;
+    if (_connections.containsKey(key)) return;
     
     _connectingHosts.add(key);
     final retries = _connectionRetries[key] ?? 0;
@@ -630,7 +631,12 @@ class NetworkService {
     
     try {
       print('Connecting to $key (attempt ${retries + 1}/${_maxRetries})...');
-      final channel = IOWebSocketChannel.connect('ws://$host:$port');
+      final uri = Uri.parse('ws://$host:$port');
+      final channel = IOWebSocketChannel.connect(uri);
+      
+      // Wait for connection to be established with timeout
+      await channel.ready.timeout(const Duration(seconds: 10));
+      
       _connections[key] = channel;
       _connectingHosts.remove(key);
       _connectionRetries.remove(key);
@@ -663,6 +669,10 @@ class NetworkService {
           _scheduleReconnect(host, port);
         },
       );
+    } on TimeoutException catch (_) {
+      print('Connection timeout to $key');
+      _connectingHosts.remove(key);
+      _scheduleReconnect(host, port);
     } catch (e) {
       print('Failed to connect to $key - $e');
       _connectingHosts.remove(key);
