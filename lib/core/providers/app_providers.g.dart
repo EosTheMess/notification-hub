@@ -86,7 +86,7 @@ final filterSettingsNotifierProvider = AutoDisposeAsyncNotifierProvider<
 
 typedef _$FilterSettingsNotifier = AutoDisposeAsyncNotifier<FilterSettings>;
 String _$networkServiceNotifierHash() =>
-    r'0fc21973d415ed18d8c16f94dbdcd5c2c16cb6b7';
+    r'ceb123a188bdef3527568cdf129b26d91c10aada';
 
 /// Network service provider
 ///
@@ -105,7 +105,7 @@ final networkServiceNotifierProvider = AutoDisposeAsyncNotifierProvider<
 
 typedef _$NetworkServiceNotifier = AutoDisposeAsyncNotifier<NetworkService?>;
 String _$notificationRepositoryHash() =>
-    r'581851508d7c975196438aa2fac05585ab7b8916';
+    r'29dabfa89b79a57d1b35c9b76ffdac9159ae6e58';
 
 /// Notification repository provider
 ///
